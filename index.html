@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Премиум Мобильный Чат</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.pubnub.com/sdk/javascript/pubnub.7.2.2.min.js"></script>
+    
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            height: 100dvh;
+            background-color: #16171b;
+            color: #ffffff;
+            overflow: hidden;
+        }
+
+        /* Экран авторизации */
+        #auth-overlay {
+            position: fixed;
+            inset: 0;
+            background-color: #16171b;
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            transition: opacity 0.3s ease;
+        }
+
+        .auth-card {
+            background-color: #1b1c21;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+            padding: 30px;
+            width: 100%;
+            max-width: 360px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .auth-card h2 {
+            margin: 0 0 10px 0;
+            font-size: 20px;
+            font-weight: 600;
+            text-align: center;
+            letter-spacing: -0.5px;
+        }
+
+        .auth-card input {
+            width: 100%;
+            padding: 14px 16px;
+            background-color: #21232c;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            color: white;
+            outline: none;
+            font-size: 15px;
+            transition: border-color 0.2s;
+        }
+
+        .auth-card input:focus {
+            border-color: #007aff;
+        }
+
+        .auth-card button {
+            padding: 14px;
+            background: linear-gradient(90deg, #007aff 0%, #5856d6 100%);
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-weight: 600;
+            font-size: 16px;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        .auth-card button:active {
+            opacity: 0.9;
+        }
+
+        /* Панель администратора */
+        #admin-panel {
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            background-color: #1b1c21;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 14px 16px;
+        }
+
+        .admin-row {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+        }
+
+        #admin-task-select, #admin-custom-input {
+            flex: 1;
+            padding: 12px 14px;
+            background-color: #21232c;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 12px;
+            color: white;
+            font-size: 14px;
+            outline: none;
+        }
+
+        .admin-btn {
+            padding: 12px 18px;
+            background: linear-gradient(90deg, #34c759 0%, #248a3d 100%);
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        #chat-header {
+            background-color: #1b1c21;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        .avatar {
+            width: 42px;
+            height: 42px;
+            background: linear-gradient(135deg, #00b4db, #0083b0);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+
+        .header-status {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .header-status .name {
+            font-weight: 600;
+            font-size: 16px;
+            color: #ffffff;
+            letter-spacing: -0.2px;
+        }
+
+        .header-status .status {
+            font-size: 13px;
+            color: #707579;
+            font-weight: 400;
+            transition: color 0.2s ease;
+        }
+        
+        .header-status .status.typing {
+            color: #007aff;
+        }
+
+        #chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .system-badge {
+            align-self: center;
+            background-color: rgba(255, 255, 255, 0.05);
+            color: #707579;
+            font-size: 14px;
+            padding: 8px 18px;
+            border-radius: 16px;
+            margin-top: auto;
+            margin-bottom: auto;
+            user-select: none;
+            animation: fadeIn 0.4s ease forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .message {
+            max-width: 75%;
+            padding: 11px 15px 8px 15px;
+            font-size: 15px;
+            line-height: 1.45;
+            word-wrap: break-word;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            animation: messageSlide 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        .message img {
+            max-width: 100%;
+            border-radius: 8px;
+            margin-top: 5px;
+        }
+
+        @keyframes messageSlide {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message-time {
+            font-size: 10px;
+            align-self: flex-end;
+            margin-top: 4px;
+            margin-left: 18px;
+            user-select: none;
+            color: rgba(255, 255, 255, 0.4);
+        }
+
+        .message.user {
+            align-self: flex-end;
+            background: linear-gradient(90deg, #007aff 0%, #4f46e5 100%);
+            color: white;
+            border-radius: 16px 16px 4px 16px;
+        }
+
+        .message.bot {
+            align-self: flex-start;
+            background-color: #21232c;
+            color: #ffffff;
+            border-radius: 16px 16px 16px 4px;
+        }
+
+        .typing-dots {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 0;
+        }
+
+        .typing-dots span {
+            width: 6px;
+            height: 6px;
+            background-color: #ffffff;
+            border-radius: 50%;
+            opacity: 0.4;
+            animation: blink 1.4s infinite both;
+        }
+
+        .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes blink {
+            0% { opacity: 0.4; transform: scale(1); }
+            20% { opacity: 1; transform: scale(1.15); }
+            100% { opacity: 0.4; transform: scale(1); }
+        }
+
+        #bottom-area {
+            background-color: #16171b;
+            padding: 16px 16px 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding-bottom: calc(env(safe-area-inset-bottom, 16px) + 24px);
+        }
+
+        #start-btn {
+            width: 100%;
+            padding: 16px;
+            font-size: 16px;
+            font-weight: 600;
+            background: linear-gradient(90deg, #007aff 0%, #5856d6 100%);
+            color: white;
+            border: none;
+            border-radius: 14px;
+            cursor: pointer;
+            transition: transform 0.1s ease, opacity 0.2s;
+        }
+
+        #start-btn:active {
+            transform: scale(0.98);
+            opacity: 0.9;
+        }
+
+        #input-area {
+            display: none;
+            width: 100%;
+            gap: 10px;
+            align-items: center;
+        }
+
+        #chat-input {
+            flex: 1;
+            padding: 12px 16px;
+            font-size: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            background-color: #21232c;
+            border-radius: 22px;
+            outline: none;
+            color: #ffffff;
+            transition: all 0.2s ease;
+        }
+
+        #chat-input:focus {
+            border-color: #007aff;
+            background-color: #262934;
+        }
+
+        #chat-input::placeholder {
+            color: #707579;
+        }
+
+        .icon-btn {
+            background-color: #21232c;
+            color: #707579;
+            border: none;
+            border-radius: 50%;
+            width: 42px;
+            height: 42px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .icon-btn:active { transform: scale(0.92); }
+        .icon-btn svg { width: 20px; height: 20px; fill: currentColor; }
+
+        #send-btn.active { background: linear-gradient(90deg, #007aff 0%, #5856d6 100%); color: white; }
+        #send-btn.active svg { fill: white; }
+    </style>
+</head>
+<body>
+
+    <div id="auth-overlay">
+        <div class="auth-card">
+            <h2>Авторизация</h2>
+            <input type="text" id="auth-username" placeholder="Введите имя пользователя" autocomplete="off">
+            <input type="password" id="auth-password" placeholder="Пароль (если куратор)" autocomplete="off">
+            <button id="auth-btn">Войти в сеть</button>
+        </div>
+    </div>
+
+    <div id="chat-header">
+        <div class="avatar">🐳</div>
+        <div class="header-status">
+            <span class="name" id="chat-title">Синий Кит</span>
+            <span class="status" id="bot-status">Аноним</span>
+        </div>
+    </div>
+
+    <div id="chat-container">
+        <div class="system-badge" id="system-status">Чат создан</div>
+    </div>
+
+    <div id="admin-panel">
+        <div style="font-size: 12px; color: #707579; margin-bottom: 4px; font-weight: 500;">Управление заданиями:</div>
+        <div class="admin-row">
+            <select id="admin-task-select">
+                <option value="Второе задание от Синего Кита: нарисуй на листке бумаги кита и пришли фото.">Задание 2: Нарисовать кита</option>
+                <option value="Третье задание от Синего Кита: проснись завтра в 4:20 утра и пришли скриншот времени.">Задание 3: Проснуться в 4:20</option>
+                <option value="Вы прошли все проверки. Игра завершена. Вы свободны.">Завершить игру (Финал)</option>
+            </select>
+            <button class="admin-btn" id="admin-send-select-btn">Выдать</button>
+        </div>
+        <div class="admin-row" style="margin-top: 5px;">
+            <input type="text" id="admin-custom-input" placeholder="Написать своё задание..." autocomplete="off">
+            <button class="admin-btn" id="admin-send-custom-btn" style="background: linear-gradient(90deg, #007aff 0%, #5856d6 100%);">Отправить своё</button>
+        </div>
+    </div>
+
+    <div id="bottom-area">
+        <button id="start-btn">СТАРТ</button>
+        
+        <div id="input-area">
+            <button id="attach-btn" class="icon-btn">
+                <svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            </button>
+            <input type="file" id="file-input" style="display: none;" accept="image/*">
+            
+            <input type="text" id="chat-input" placeholder="Сообщение..." autocomplete="off">
+            <button id="send-btn" class="icon-btn" disabled>
+                <svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const startBtn = document.getElementById('start-btn');
+        const inputArea = document.getElementById('input-area');
+        const chatContainer = document.getElementById('chat-container');
+        const chatInput = document.getElementById('chat-input');
+        const sendBtn = document.getElementById('send-btn');
+        const attachBtn = document.getElementById('attach-btn');
+        const fileInput = document.getElementById('file-input');
+        const systemStatus = document.getElementById('system-status');
+        const botStatus = document.getElementById('bot-status');
+        
+        const authOverlay = document.getElementById('auth-overlay');
+        const authUsername = document.getElementById('auth-username');
+        const authPassword = document.getElementById('auth-password');
+        const authBtn = document.getElementById('auth-btn');
+        
+        const adminPanel = document.getElementById('admin-panel');
+        const adminTaskSelect = document.getElementById('admin-task-select');
+        const adminCustomInput = document.getElementById('admin-custom-input');
+        const adminSendSelectBtn = document.getElementById('admin-send-select-btn');
+        const adminSendCustomBtn = document.getElementById('admin-send-custom-btn');
+
+        let isProfileAccepted = false;
+        let isTask1Active = false;
+        let currentRole = 'user'; // 'user' или 'admin'
+        const channelName = 'blue_whale_global_stream';
+
+        // Инициализация PubNub с вашими ключами
+        const pubnub = new PubNub({
+            publishKey: "pub-c-c18325da-210e-4ebb-98f4-d1a181dd9f5b",
+            subscribeKey: "sub-c-a8b6ff48-9c4c-4d98-a38b-d9df64b6ed4b",
+            userId: "client_" + Math.random().toString(36).substr(2, 9)
+        });
+
+        function getCurrentTime() {
+            const now = new Date();
+            return now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        // Рендеринг сообщения в UI
+        function renderMessage(text, sender, isImage = false) {
+            const msgDiv = document.createElement('div');
+            msgDiv.classList.add('message', sender);
+            
+            const textSpan = document.createElement('span');
+            if (isImage) {
+                textSpan.innerHTML = `<img src="${text}" alt="photo">`;
+            } else {
+                textSpan.innerHTML = text.replace(/\n/g, '<br>');
+            }
+            
+            const timeSpan = document.createElement('span');
+            timeSpan.classList.add('message-time');
+            timeSpan.textContent = getCurrentTime();
+            
+            msgDiv.appendChild(textSpan);
+            msgDiv.appendChild(timeSpan);
+            
+            chatContainer.appendChild(msgDiv);
+            chatContainer.scrollTo({ top: chatContainer.scrollHeight, behavior: 'smooth' });
+        }
+
+        // Публикация сообщения в PubNub (локально не рендерим, ждем эхо от сети)
+        function publishMessage(text, sender, isImage = false) {
+            pubnub.publish({
+                channel: channelName,
+                message: { text, sender, isImage }
+            });
+        }
+
+        // Сохранение в LocalStorage (на 1 час)
+        function saveToStorage(text, sender, isImage) {
+            let history = JSON.parse(localStorage.getItem('whale_chat_cache')) || [];
+            history.push({ text, sender, isImage });
+            localStorage.setItem('whale_chat_cache', JSON.stringify(history));
+            localStorage.setItem('whale_chat_time', Date.now().toString());
+        }
+
+        // Загрузка из кэша с проверкой 1 часа
+        function loadFromStorage() {
+            const savedTime = localStorage.getItem('whale_chat_time');
+            if (savedTime && (Date.now() - parseInt(savedTime) < 3600000)) {
+                const history = JSON.parse(localStorage.getItem('whale_chat_cache')) || [];
+                history.forEach(m => renderMessage(m.text, m.sender, m.isImage));
+                if (history.length > 0) {
+                    startBtn.style.display = 'none';
+                    inputArea.style.display = 'flex';
+                }
+            } else {
+                localStorage.removeItem('whale_chat_cache');
+                localStorage.removeItem('whale_chat_time');
+            }
+        }
+
+        // Имитация печати бота (публикует сообщение в сеть по завершении)
+        function simulateBotTyping(finalText, duration = 2000) {
+            botStatus.textContent = 'Печатает...';
+            botStatus.classList.add('typing');
+
+            const typingDiv = document.createElement('div');
+            typingDiv.classList.add('message', 'bot');
+            typingDiv.id = 'temp-typing-indicator';
+            typingDiv.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div>`;
+            
+            chatContainer.appendChild(typingDiv);
+            chatContainer.scrollTo({ top: chatContainer.scrollHeight, behavior: 'smooth' });
+
+            setTimeout(() => {
+                const indicator = document.getElementById('temp-typing-indicator');
+                if (indicator) indicator.remove();
+                botStatus.textContent = 'Аноним';
+                botStatus.classList.remove('typing');
+                
+                publishMessage(finalText, 'bot', false);
+            }, duration);
+        }
+
+        // Слушатель событий PubNub
+        pubnub.addListener({
+            message: function(event) {
+                const data = event.message;
+                renderMessage(data.text, data.sender, data.isImage);
+                saveToStorage(data.text, data.sender, data.isImage);
+                
+                // Перехват логики ответов для Обычного Пользователя
+                if (currentRole === 'user' && data.sender === 'bot') {
+                    if (data.text.includes('Первое задание от Синего Кита')) {
+                        isTask1Active = true;
+                    }
+                }
+            }
+        });
+        pubnub.subscribe({ channels: [channelName] });
+
+        // Авторизация
+        authBtn.addEventListener('click', () => {
+            const username = authUsername.value.trim();
+            const password = authPassword.value.trim();
+
+            if (username === 'СИНИЙ КИТ' && password === 'k90') {
+                currentRole = 'admin';
+                document.getElementById('chat-title').textContent = 'Панель Куратора';
+                adminPanel.style.display = 'flex';
+                startBtn.style.display = 'none';
+                inputArea.style.display = 'flex';
+            } else {
+                currentRole = 'user';
+                loadFromStorage();
+            }
+            authOverlay.style.opacity = '0';
+            setTimeout(() => authOverlay.style.display = 'none', 300);
+        });
+
+        // Отправка файлов с компрессией холста (чтобы не превышать лимиты данных PubNub)
+        attachBtn.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const canvas = document.createElement('canvas');
+                        let width = img.width;
+                        let height = img.height;
+                        const maxDim = 400;
+                        
+                        if (width > maxDim || height > maxDim) {
+                            if (width > height) { height *= maxDim / width; width = maxDim; }
+                            else { width *= maxDim / height; height = maxDim; }
+                        }
+                        canvas.width = width;
+                        canvas.height = height;
+                        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                        
+                        const compressedBase64 = canvas.toDataURL('image/jpeg', 0.6);
+                        publishMessage(compressedBase64, 'user', true);
+                        
+                        // Если пользователь сдал первую задачу
+                        if (currentRole === 'user' && isTask1Active) {
+                            isTask1Active = false;
+                            setTimeout(() => {
+                                simulateBotTyping('Отлично! Первое задание выполнено! Ожидайте второе задание от меня в течение 10 минут.', 2000);
+                            }, 1000);
+                        }
+                    };
+                    img.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        chatInput.addEventListener('input', () => {
+            if (chatInput.value.trim() !== '') {
+                sendBtn.classList.add('active');
+                sendBtn.removeAttribute('disabled');
+            } else {
+                sendBtn.classList.remove('active');
+                sendBtn.setAttribute('disabled', 'true');
+            }
+        });
+
+        startBtn.addEventListener('click', () => {
+            startBtn.style.display = 'none';
+            inputArea.style.display = 'flex';
+            systemStatus.style.marginTop = '0';
+            systemStatus.style.marginBottom = '10px';
+            
+            publishMessage('Я в игре.', 'user');
+            
+            const welcomeText = `Привет! Для начала заполни анкету:
+1. Твое ФИО.
+2. Возраст.
+3. Юз (ссылка на профиль).
+4. Часовой пояс.
+
+Правила:
+1. Нельзя грубить куратору.
+2. Нужно выполнять все задания, которые даст куратор.
+3. Выйти из игры до завершения всех заданий нельзя.`;
+
+            setTimeout(() => simulateBotTyping(welcomeText, 2500), 800);
+        });
+
+        function sendMessage() {
+            const text = chatInput.value.trim();
+            if (text !== '') {
+                const senderType = (currentRole === 'admin') ? 'bot' : 'user';
+                publishMessage(text, senderType, false);
+                chatInput.value = '';
+                sendBtn.classList.remove('active');
+                sendBtn.setAttribute('disabled', 'true');
+                
+                // Автоматическая проверка анкеты для пользователя
+                if (currentRole === 'user' && !isProfileAccepted) {
+                    const words = text.split(/\s+/).filter(w => w.length > 0);
+                    if (words.length >= 5) {
+                        isProfileAccepted = true;
+                        setTimeout(() => {
+                            simulateBotTyping('Отлично, анкета принята. Ожидайте задание в течение 15 секунд.', 2000);
+                            setTimeout(() => {
+                                simulateBotTyping('Первое задание от Синего Кита: напиши под любым столом «КИТ».', 2000);
+                            }, 15000);
+                        }, 700);
+                    } else {
+                        setTimeout(() => simulateBotTyping('Ошибка. Пожалуйста, заполните анкету корректно, иначе вы будете удалены.', 2000), 700);
+                    }
+                }
+            }
+        }
+
+        // Кнопки управления панели куратора
+        adminSendSelectBtn.addEventListener('click', () => {
+            const selectTask = adminTaskSelect.value;
+            simulateBotTyping(selectTask, 1500);
+        });
+
+        adminSendCustomBtn.addEventListener('click', () => {
+            const customTask = adminCustomInput.value.trim();
+            if (customTask !== '') {
+                simulateBotTyping(customTask, 1500);
+                adminCustomInput.value = '';
+            }
+        });
+
+        sendBtn.addEventListener('click', sendMessage);
+        chatInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
+    </script>
+</body>
+</html>
